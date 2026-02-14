@@ -1,0 +1,54 @@
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.egg-info
+.Python
+env/
+venv/
+.env
+.env.*
+.vscode
+.pytest_cache
+.coverage
+*.db
+
+# Node/Frontend
+node_modules
+npm-debug.log
+yarn-error.log
+.next
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# CI/CD
+.github
+.gitlab-ci.yml
+
+# Docker
+docker-compose.override.yml
+.dockerignore
+Dockerfile
+
+# Documentation
+docs
+README.md*.md
+
+# Build outputs
+dist
+build
+.Next
