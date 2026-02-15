@@ -112,7 +112,7 @@ PAYMENT_TIERS = {
     }
 }
 
-# Frontend URL (for OAuth redirects)
+# Frontend URL (for OAuth redirects - development only)
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000')
 
 # CORS
