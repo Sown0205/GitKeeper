@@ -11,7 +11,13 @@ jobs:
     steps:
       - name: Ping backend health endpoint
         env:
-          HEALTH_URL: ${{ secrets.BACKEND_API_URL }}
-        run: |
-          curl -s --max-time 10 "$HEALTH_URL" > /dev/null
+          HEALTH_URL: ${{ secrets.BACKEND_HEALTH_URL }}
+        run: | # Retry up to 3 times with a delay if the endpoint is not healthy
+          for i in 1 2 3; do
+            echo "Attempt $i..."
+            curl -f --max-time 60 "$HEALTH_URL" && exit 0
+            sleep 10
+          done
+          exit 1
+
 
