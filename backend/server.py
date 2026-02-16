@@ -18,7 +18,8 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 from config.settings import CORS_ORIGINS
-from models.database import engine, Base
+from models.database import engine, Base, async_session
+from sqlalchemy import text
 
 # Import all routers
 from routes.auth import router as auth_router
@@ -94,13 +95,27 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Health check
+# Health check (includes DB ping to keep connection alive)
+@app.head("/api/health") # Allow HEAD requests for better uptime monitoring compatibility
 @app.get("/api/health")
 async def health_check():
+    start_time = time.time()
+    db_ok = False
+    try:
+        async with async_session() as session:
+            await session.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception as e:
+        logger.warning(f"Health DB check failed: {e}")
+
+    duration = time.time() - start_time
+    status = "healthy" if db_ok else "Unhealthy"
     return {
-        "status": "healthy", 
+        "status": status,
         "service": "gitkeeper",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "db": "ok" if db_ok else "error - database connection failed",
+        "latency": f"{duration:.3f}s"
     }
 
 # Enhanced logging middleware

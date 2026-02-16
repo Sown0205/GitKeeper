@@ -12,7 +12,7 @@ jobs:
       - name: Ping backend health endpoint
         env:
           HEALTH_URL: ${{ secrets.BACKEND_HEALTH_URL }}
-        run: | # Retry up to 3 times with a delay if the endpoint is not healthy
+        run: | # Retry up to 3 times with a delay if the endpoint is not healthy (Render free tier cold start)
           for i in 1 2 3; do
             echo "Attempt $i..."
             curl -f --max-time 60 "$HEALTH_URL" && exit 0
