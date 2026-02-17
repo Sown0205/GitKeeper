@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, Loader2, Zap, Shield, Star, CreditCard, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,19 +14,7 @@ const PricingPage = ({ user, onLogout, refreshUser }) => {
   const [loading, setLoading] = useState(null);
   const [checkingPayment, setCheckingPayment] = useState(false);
   const [tiers, setTiers] = useState(null);
-
-  useEffect(() => {
-    // Fetch tiers
-    api.get('/payments/tiers').then(r => setTiers(r.data.tiers)).catch(() => {});
-    
-    // Check if returning from payment
-    const sessionId = searchParams.get('session_id');
-    if (sessionId) {
-      checkPaymentStatus(sessionId);
-    }
-  }, [searchParams]);
-
-  const checkPaymentStatus = async (sessionId) => {
+  const checkPaymentStatus = useCallback(async (sessionId) => {
     setCheckingPayment(true);
     try {
       // Poll for payment status
@@ -59,7 +47,18 @@ const PricingPage = ({ user, onLogout, refreshUser }) => {
     } finally {
       setCheckingPayment(false);
     }
-  };
+  }, [refreshUser, navigate]);
+
+  useEffect(() => {
+    // Fetch tiers
+    api.get('/payments/tiers').then(r => setTiers(r.data.tiers)).catch(() => {});
+    
+    // Check if returning from payment
+    const sessionId = searchParams.get('session_id');
+    if (sessionId) {
+      checkPaymentStatus(sessionId);
+    }
+  }, [searchParams, checkPaymentStatus]);
 
   const handleUpgrade = async (tier) => {
     setLoading(tier);

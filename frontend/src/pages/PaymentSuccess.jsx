@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2, CheckCircle, XCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -8,16 +8,7 @@ const PaymentSuccess = ({ refreshUser }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  useEffect(() => {
-    const sessionId = searchParams.get('session_id');
-    if (sessionId) {
-      checkPaymentAndRedirect(sessionId);
-    } else {
-      navigate('/pricing');
-    }
-  }, [searchParams, navigate]);
-
-  const checkPaymentAndRedirect = async (sessionId) => {
+  const checkPaymentAndRedirect = useCallback(async (sessionId) => {
     try {
       let attempts = 0;
       const maxAttempts = 15;
@@ -51,7 +42,16 @@ const PaymentSuccess = ({ refreshUser }) => {
       toast.error('Error verifying payment');
       navigate('/pricing');
     }
-  };
+  }, [refreshUser, navigate]);
+
+  useEffect(() => {
+    const sessionId = searchParams.get('session_id');
+    if (sessionId) {
+      checkPaymentAndRedirect(sessionId);
+    } else {
+      navigate('/pricing');
+    }
+  }, [searchParams, checkPaymentAndRedirect, navigate]);
 
   return (
     <div className="min-h-screen bg-black flex items-center justify-center">

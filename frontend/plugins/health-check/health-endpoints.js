@@ -1,7 +1,7 @@
 // health-endpoints.js
 // API endpoints for health checks and monitoring
 
-const os = require('os');
+import { platform as _platform, arch as _arch, cpus as _cpus, totalmem, freemem } from 'os';
 
 const SERVER_START_TIME = Date.now();
 
@@ -60,9 +60,9 @@ function setupHealthEndpoints(devServer, healthPlugin) {
       },
       server: {
         nodeVersion: process.version,
-        platform: os.platform(),
-        arch: os.arch(),
-        cpus: os.cpus().length,
+        platform: _platform(),
+        arch: _arch(),
+        cpus: _cpus().length,
         memory: {
           heapUsed: formatBytes(memUsage.heapUsed),
           heapTotal: formatBytes(memUsage.heapTotal),
@@ -70,9 +70,9 @@ function setupHealthEndpoints(devServer, healthPlugin) {
           external: formatBytes(memUsage.external),
         },
         systemMemory: {
-          total: formatBytes(os.totalmem()),
-          free: formatBytes(os.freemem()),
-          used: formatBytes(os.totalmem() - os.freemem()),
+          total: formatBytes(totalmem()),
+          free: formatBytes(freemem()),
+          used: formatBytes(totalmem() - freemem()),
         },
       },
       environment: process.env.NODE_ENV || 'development',
@@ -210,4 +210,4 @@ function formatDuration(ms) {
   }
 }
 
-module.exports = setupHealthEndpoints;
+export default setupHealthEndpoints;
