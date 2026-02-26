@@ -97,10 +97,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Health check (includes DB ping to keep connection alive)
-@app.head("/api/health") # Allow HEAD requests for better uptime monitoring compatibility
+# Define 2 different health check endpoints for compatibility
+# /api/health for Render health endpoint check (light service, no rate limiter)
+# /api/system-check for Cron job service (UptimeRobot - heavier check process to keep backend & database alive)
 @app.get("/api/health")
-@limiter.limit("5/minute")  # light health check (5 requets/minute)
+async def health_check(request: Request):
+    return {"status": "ok"}
+
+# Health check - allow HEAD & GET request for compatiblity
+@app.get("/api/system-check") 
+@app.head("/api/system-check") 
+@limiter.limit("10/minute") # Set rate limit as this process is kinda heavy. Average time: 700ms -> 800ms
 async def health_check(request: Request):
     start_time = time.time()
     db_ok = False
