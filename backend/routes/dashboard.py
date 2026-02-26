@@ -1,6 +1,8 @@
 """Dashboard routes"""
 import logging
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from rate_limiter import limiter, user_key
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -15,7 +17,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 @router.get("/stats")
+@limiter.limit("30/minute", key_func=user_key)
 async def get_dashboard_stats(
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -71,7 +75,9 @@ async def get_dashboard_stats(
 email_router = APIRouter(tags=["email"])
 
 @email_router.post("/test-email")
+@limiter.limit("3/minute", key_func=user_key)
 async def send_test_email(
+    request: Request,
     current_user: User = Depends(get_current_user)
 ):
     """Send a test email to the user"""

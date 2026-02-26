@@ -2,7 +2,9 @@
 import logging
 from typing import Optional
 from datetime import datetime, timedelta
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from rate_limiter import limiter, user_key
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel, validator
@@ -59,7 +61,9 @@ def calculate_next_run(schedule_type: str, schedule_hour: int, schedule_day: Opt
     return next_run
 
 @router.get("")
+@limiter.limit("30/minute", key_func=user_key)
 async def get_scheduled_scans(
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -86,8 +90,10 @@ async def get_scheduled_scans(
     ]
 
 @router.post("")
+@limiter.limit("10/minute", key_func=user_key)
 async def create_scheduled_scan(
-    request: ScheduleScanRequest,
+    request: Request,
+    payload: ScheduleScanRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -129,7 +135,9 @@ async def create_scheduled_scan(
     return {"message": "Schedule created", "schedule_id": schedule.id, "next_run": next_run}
 
 @router.delete("/{schedule_id}")
+@limiter.limit("10/minute", key_func=user_key)
 async def delete_scheduled_scan(
+    request: Request,
     schedule_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -150,7 +158,9 @@ async def delete_scheduled_scan(
     return {"message": "Schedule deleted successfully"}
 
 @router.patch("/{schedule_id}/toggle")
+@limiter.limit("10/minute", key_func=user_key)
 async def toggle_scheduled_scan(
+    request: Request,
     schedule_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -174,13 +184,17 @@ async def toggle_scheduled_scan(
     return {"message": f"Schedule {'activated' if schedule.active else 'deactivated'}", "active": schedule.active}
 
 
-@router.post("/run")
-async def run_scheduled_scans():
-    """Trigger scheduled scans check once. This is useful for testing and manual runs."""
-    try:
-        from services import scheduler as scheduler_service
-        await scheduler_service.run_once()
-        return {"message": "Scheduler run invoked"}
-    except Exception as e:
-        logger.error(f"Failed to run scheduler on-demand: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+# @router.post("/run")
+# @limiter.limit("5/minute")  # system/IP limited; used for manual trigger only
+# async def run_scheduled_scans(request: Request):
+#     """Trigger scheduled scans check once. This is useful for testing and manual runs.
+#        NOTE: Use this endpoint for testing the background jobs only. This endpoint will be 
+#        commented out in production to avoid endpoint spamming/abusing
+#     """
+#     try:
+#         from services import scheduler as scheduler_service
+#         await scheduler_service.run_once()
+#         return {"message": "Scheduler run invoked"}
+#     except Exception as e:
+#         logger.error(f"Failed to run scheduler on-demand: {e}")
+#         raise HTTPException(status_code=500, detail=str(e))

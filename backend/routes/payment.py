@@ -1,6 +1,8 @@
 """Payment routes"""
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
+
+from rate_limiter import limiter, user_key
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
@@ -18,7 +20,8 @@ class CheckoutRequest(BaseModel):
     origin_url: str
 
 @router.get("/tiers")
-async def get_payment_tiers():
+@limiter.limit("30/minute")  # public config endpoint
+async def get_payment_tiers(request: Request):
     """Get available payment tiers"""
     return {
         "tiers": PAYMENT_TIERS,
@@ -26,7 +29,9 @@ async def get_payment_tiers():
     }
 
 @router.get("/my-tier")
+@limiter.limit("30/minute", key_func=user_key)
 async def get_my_tier(
+    request: Request,
     current_user: User = Depends(get_current_user)
 ):
     """Get current user's tier and limits"""
@@ -37,6 +42,7 @@ async def get_my_tier(
     }
 
 @router.post("/checkout")
+@limiter.limit("10/minute", key_func=user_key)
 async def create_checkout(
     request: Request,
     checkout_request: CheckoutRequest,
@@ -66,6 +72,7 @@ async def create_checkout(
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/status/{session_id}")
+@limiter.limit("10/minute", key_func=user_key)
 async def check_payment_status(
     request: Request,
     session_id: str,
@@ -88,6 +95,7 @@ async def check_payment_status(
 stripe_webhook_router = APIRouter(prefix="/stripe", tags=["stripe"])
 
 @stripe_webhook_router.post("/webhook")
+@limiter.limit("60/minute")  # IP based; stripe will call this
 async def stripe_webhook_handler(
     request: Request,
     db: AsyncSession = Depends(get_db)

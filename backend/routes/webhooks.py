@@ -2,6 +2,8 @@
 import logging
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, Header, BackgroundTasks
+
+from rate_limiter import limiter, user_key
 import asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -38,7 +40,9 @@ def verify_github_signature(payload: bytes, signature: str, secret: str) -> bool
         return False
 
 @router.get("")
+@limiter.limit("30/minute", key_func=user_key)
 async def get_webhooks(
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -58,8 +62,10 @@ async def get_webhooks(
     ]
 
 @router.post("/setup")
+@limiter.limit("5/minute", key_func=user_key)
 async def setup_webhook(
-    request: WebhookRequest,
+    request: Request,
+    payload: WebhookRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -152,7 +158,9 @@ async def setup_webhook(
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.delete("/{webhook_id}")
+@limiter.limit("5/minute", key_func=user_key)
 async def delete_webhook(
+    request: Request,
     webhook_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -223,6 +231,7 @@ async def _bg_start_scan(repository_id: str, user_id: str):
             logger.error(f"Background scan failed for {repository_id}: {e}")
 
 @github_webhook_router.post("/github")
+@limiter.limit("60/minute")  # IP based; GitHub will call this
 async def github_webhook_handler(
     request: Request,
     background_tasks: BackgroundTasks,

@@ -9,6 +9,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
+
+from rate_limiter import limiter
 import time
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
@@ -37,8 +39,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Rate limiter
-limiter = Limiter(key_func=get_remote_address)
+# Rate limiter imported from shared module (see backend/rate_limiter.py)
+from rate_limiter import limiter
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -98,7 +100,8 @@ app.add_middleware(
 # Health check (includes DB ping to keep connection alive)
 @app.head("/api/health") # Allow HEAD requests for better uptime monitoring compatibility
 @app.get("/api/health")
-async def health_check():
+@limiter.limit("5/minute")  # light health check (5 requets/minute)
+async def health_check(request: Request):
     start_time = time.time()
     db_ok = False
     try:

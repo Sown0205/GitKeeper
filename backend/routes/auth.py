@@ -1,6 +1,10 @@
 """Authentication routes"""
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+# rate limiter
+from rate_limiter import limiter
+from rate_limiter import user_key
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -17,7 +21,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.get("/github")
-async def github_login():
+@limiter.limit("10/minute")  # public/IP-limited since it's unauthenticated
+async def github_login(request: Request):
     """Initiate GitHub OAuth login"""
     auth_url = (
         f"https://github.com/login/oauth/authorize"
@@ -28,7 +33,9 @@ async def github_login():
     return {"auth_url": auth_url}
 
 @router.get("/github/callback")
+@limiter.limit("20/minute")  # callback can be invoked by GitHub quickly
 async def github_callback(
+    request: Request,
     code: str = Query(...),
     db: AsyncSession = Depends(get_db)
 ):
@@ -114,7 +121,11 @@ async def github_callback(
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/me")
-async def get_current_user_info(current_user: User = Depends(get_current_user)):
+@limiter.limit("30/minute", key_func=user_key)
+async def get_current_user_info(
+    request: Request,
+    current_user: User = Depends(get_current_user)
+):
     """Get current authenticated user info"""
     return {
         "id": current_user.id,

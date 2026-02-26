@@ -1,7 +1,9 @@
 """Repository routes"""
 import logging
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from rate_limiter import limiter, user_key
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel
@@ -22,7 +24,9 @@ class RepoSelectionRequest(BaseModel):
     repository_ids: List[str]
 
 @router.get("")
+@limiter.limit("30/minute", key_func=user_key)
 async def get_repositories(
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -45,7 +49,9 @@ async def get_repositories(
     ]
 
 @router.post("/sync")
+@limiter.limit("5/minute", key_func=user_key)
 async def sync_repositories(
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -112,8 +118,10 @@ async def sync_repositories(
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/select")
+@limiter.limit("10/minute", key_func=user_key)
 async def select_repositories(
-    request: RepoSelectionRequest,
+    request: Request,
+    payload: RepoSelectionRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -134,7 +142,9 @@ async def select_repositories(
     return {"message": f"Updated selection for {len(request.repository_ids)} repositories"}
 
 @router.get("/{repository_id}")
+@limiter.limit("60/minute", key_func=user_key)
 async def get_repository_detail(
+    request: Request,
     repository_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)

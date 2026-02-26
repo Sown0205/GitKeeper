@@ -3,7 +3,9 @@ import logging
 import base64
 from typing import List, Optional
 from pathlib import Path
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from rate_limiter import limiter, user_key
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 import httpx
@@ -33,7 +35,9 @@ class ScanResponse(BaseModel):
     error_message: Optional[str] = None
 
 @router.get("", response_model=List[ScanResponse])
+@limiter.limit("30/minute", key_func=user_key)
 async def get_scans(
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -57,7 +61,9 @@ async def get_scans(
     ) for scan in scans]
 
 @router.get("/{scan_id}")
+@limiter.limit("60/minute", key_func=user_key)
 async def get_scan(
+    request: Request,
     scan_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -86,7 +92,9 @@ async def get_scan(
     }
 
 @router.get("/{scan_id}/details")
+@limiter.limit("60/minute", key_func=user_key)
 async def get_scan_details(
+    request: Request,
     scan_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -173,7 +181,9 @@ async def get_scan_details(
     }
 
 @router.get("/{scan_id}/findings")
+@limiter.limit("60/minute", key_func=user_key)
 async def get_findings(
+    request: Request,
     scan_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -204,7 +214,9 @@ async def get_findings(
     ]
 
 @router.delete("/{scan_id}")
+@limiter.limit("10/minute", key_func=user_key)
 async def delete_scan(
+    request: Request,
     scan_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -226,7 +238,9 @@ async def delete_scan(
 scan_router = APIRouter(prefix="/scan", tags=["scan"])
 
 @scan_router.post("/{repository_id}")
+@limiter.limit("5/minute", key_func=user_key)
 async def start_scan(
+    request: Request,
     repository_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
