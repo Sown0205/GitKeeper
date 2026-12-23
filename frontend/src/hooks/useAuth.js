@@ -36,14 +36,15 @@ export const useAuth = () => {
     setUser(null); 
   };
   
-  const refreshUser = async () => {
+  // Stable, because PaymentSuccess polls in an effect that depends on it.
+  const refreshUser = useCallback(async () => {
     try {
       const response = await api.get('/auth/me');
       setUser(response.data);
     } catch (e) {
       console.error('Failed to refresh user', e);
     }
-  };
+  }, []);
   
   return { user, loading, login, logout, checkAuth, refreshUser };
 };

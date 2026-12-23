@@ -246,6 +246,11 @@ async def start_scan(
     db: AsyncSession = Depends(get_db)
 ):
     """Start a scan for a repository"""
+    return await run_scan(repository_id, current_user, db)
+
+
+async def run_scan(repository_id: str, current_user: User, db: AsyncSession) -> dict:
+    """Scan a repository. Also called by push webhooks and the scheduler, which have no HTTP request to rate limit."""
     # Get repository
     result = await db.execute(
         select(Repository).where(

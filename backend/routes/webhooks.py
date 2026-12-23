@@ -83,7 +83,7 @@ async def setup_webhook(
     # Get repository
     result = await db.execute(
         select(Repository).where(
-            Repository.id == request.repository_id,
+            Repository.id == payload.repository_id,
             Repository.user_id == current_user.id
         )
     )
@@ -94,7 +94,7 @@ async def setup_webhook(
     # Check for existing webhook
     existing_result = await db.execute(
         select(Webhook).where(
-            Webhook.repository_id == request.repository_id,
+            Webhook.repository_id == payload.repository_id,
             Webhook.active == True
         )
     )
@@ -141,7 +141,7 @@ async def setup_webhook(
         # Store webhook
         webhook = Webhook(
             user_id=current_user.id,
-            repository_id=request.repository_id,
+            repository_id=payload.repository_id,
             github_webhook_id=str(github_webhook_data["id"]),
             secret=webhook_secret,
             active=True
@@ -208,7 +208,7 @@ async def _bg_start_scan(repository_id: str, user_id: str):
             from sqlalchemy import select
             from models.user import User
             from models.repository import Repository
-            from routes.scans import start_scan
+            from routes.scans import run_scan
 
             # Reload user and repository in this session
             res = await session.execute(select(User).where(User.id == user_id))
@@ -225,7 +225,7 @@ async def _bg_start_scan(repository_id: str, user_id: str):
                 logger.error(f"Background scan: repository {repository_id} not found or does not belong to user {user_id}")
                 return
 
-            await start_scan(repository_id, current_user=user, db=session)
+            await run_scan(repository_id, user, session)
             logger.info(f"Background scan completed for repository_id={repository_id} user_id={user_id}")
         except Exception as e:
             logger.error(f"Background scan failed for {repository_id}: {e}")

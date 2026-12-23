@@ -3,7 +3,7 @@ module.exports = {
     darkMode: ["class"],
     content: [
     "./src/**/*.{js,jsx,ts,tsx}",
-    "./public/index.html"
+    "./index.html"
   ],
   theme: {
   	extend: {
@@ -12,7 +12,18 @@ module.exports = {
   			md: 'calc(var(--radius) - 2px)',
   			sm: 'calc(var(--radius) - 4px)'
   		},
+  		fontFamily: {
+  			display: ['"Archivo Variable"', 'sans-serif'],
+  			code: ['"JetBrains Mono Variable"', 'monospace']
+  		},
   		colors: {
+  			gk: {
+  				ink: '#04090b',
+  				panel: '#091317',
+  				line: '#1a2f36',
+  				fog: '#e6f4f7',
+  				haze: '#9bb3ba'
+  			},
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			card: {

@@ -1,0 +1,2 @@
+# Local virtual environment (Windows builds do not work in the image)
+.venv/

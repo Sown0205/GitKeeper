@@ -1,79 +1,84 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Shield, Settings, Info, LogOut, CreditCard } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { ChevronDown, Shield } from "lucide-react";
 import {
   AlertDialog,
-  AlertDialogTrigger,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
   AlertDialogAction,
   AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { getPlan } from "@/lib/plans";
+
+const NAV = [
+  { to: "/dashboard", label: "Overview", testId: "tab-overview", end: true },
+  { to: "/dashboard/repositories", label: "Repositories", testId: "tab-repositories" },
+  { to: "/dashboard/scans", label: "Scans", testId: "tab-scans" },
+  { to: "/settings", label: "Settings", testId: "settings-nav-btn" },
+];
 
 export const Header = ({ user, onLogout }) => {
   const navigate = useNavigate();
-  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
-  
-  const tierColors = {
-    free: 'bg-gray-500/20 text-gray-400 border-gray-500/50',
-    pro: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/50',
-    ultimate: 'bg-purple-500/20 text-purple-400 border-purple-500/50'
-  };
-  
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
+
   return (
-    <header className="bg-black/90 border-b border-cyan-400/30 backdrop-blur-sm sticky top-0 z-50">
-      <div className="container mx-auto px-20 py-4">
-        <div className="flex justify-between items-center">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/dashboard')}>
-            <Shield className="h-8 w-8 text-cyan-400" />
-            <span className="text-xl font-bold text-cyan-400">GitKeeper</span>
-            <Badge className="bg-green-400/20 text-green-400 border-green-400/50 text-xs">Online</Badge>
-          </div>
-          <div className="flex items-center gap-4">
-            <Badge 
-              className={`${tierColors[user.tier] || tierColors.free} cursor-pointer`}
-              onClick={() => navigate('/pricing')}
-              data-testid="user-tier-badge"
-            >
-              {user.tier?.toUpperCase() || 'FREE'}
-            </Badge>
-            <Button variant="ghost" size="sm" onClick={() => navigate('/pricing')} className="text-gray-500 hover:text-cyan-400" data-testid="pricing-nav-btn">
-              <CreditCard className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => navigate('/settings')} className="text-gray-500 hover:text-cyan-400" data-testid="settings-nav-btn">
-              <Settings className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => navigate('/about')} className="text-gray-500 hover:text-cyan-400" data-testid="about-nav-btn">
-              <Info className="h-4 w-4" />
-            </Button>
-            <img src={user.avatar_url} alt={user.username} className="h-8 w-8 rounded border-2 border-cyan-400/50" />
-            <span className="text-cyan-400">@{user.username}</span>
-            <AlertDialog open={logoutDialogOpen} onOpenChange={setLogoutDialogOpen}>
-              <AlertDialogTrigger asChild>
-                <Button variant="ghost" size="sm" onClick={() => setLogoutDialogOpen(true)} className="text-gray-500 hover:text-red-400" data-testid="logout-btn">
-                  <LogOut className="h-4 w-4" />
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Logout?</AlertDialogTitle>
-                  <AlertDialogDescription>Are you sure you want to logout? You will be redirected to the login page.</AlertDialogDescription>
-                </AlertDialogHeader>
-                <div className="flex gap-2 mt-4 justify-end">
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => { setLogoutDialogOpen(false); onLogout(); }}>
-                    Logout
-                  </AlertDialogAction>
-                </div>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
+    <header className="border-b border-gk-line">
+      <div className="gk-shell flex flex-wrap items-center gap-x-8 md:h-16 md:flex-nowrap">
+        <Link to="/dashboard" className="gk-focus flex h-16 items-center gap-2.5 rounded text-cyan-400">
+          <Shield className="h-6 w-6" aria-hidden="true" />
+          <span className="font-display text-lg font-extrabold">GitKeeper</span>
+        </Link>
+
+        <nav aria-label="Main" className="order-last -mx-3 flex w-[calc(100%+1.5rem)] overflow-x-auto md:order-none md:mx-0 md:h-16 md:w-auto">
+          {NAV.map(({ to, label, testId, end }) => (
+            <NavLink key={to} to={to} end={end} data-testid={testId} className="gk-app-link">
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2">
+          <Link to="/pricing" data-testid="user-tier-badge" className="gk-nav-link hidden text-[0.9375rem] sm:inline-flex">
+            {getPlan(user.tier).name} plan
+          </Link>
+          <DropdownMenu>
+            <DropdownMenuTrigger className="gk-focus flex min-h-11 items-center gap-2 rounded-md px-2 text-[0.9375rem] text-gk-fog" data-testid="account-menu">
+              {user.avatar_url && <img src={user.avatar_url} alt="" className="h-7 w-7 rounded" />}
+              <span className="max-w-[9rem] truncate">{user.username}</span>
+              <ChevronDown className="h-4 w-4 text-gk-haze" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onSelect={() => navigate("/pricing")} data-testid="pricing-nav-btn">Plans</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => navigate("/about")} data-testid="about-nav-btn">About GitKeeper</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setConfirmingLogout(true)} data-testid="logout-btn">Log out</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
+
+      <AlertDialog open={confirmingLogout} onOpenChange={setConfirmingLogout}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Log out of GitKeeper?</AlertDialogTitle>
+            <AlertDialogDescription>Webhooks and scheduled scans keep running while you're logged out.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Stay logged in</AlertDialogCancel>
+            <AlertDialogAction onClick={onLogout}>Log out</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </header>
   );
 };

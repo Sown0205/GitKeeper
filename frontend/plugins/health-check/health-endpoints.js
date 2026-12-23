@@ -1,7 +1,7 @@
 // health-endpoints.js
 // API endpoints for health checks and monitoring
 
-import { platform as _platform, arch as _arch, cpus as _cpus, totalmem, freemem } from 'os';
+const { platform: _platform, arch: _arch, cpus: _cpus, totalmem, freemem } = require("node:os");
 
 const SERVER_START_TIME = Date.now();
 
@@ -210,4 +210,4 @@ function formatDuration(ms) {
   }
 }
 
-export default setupHealthEndpoints;
+module.exports = setupHealthEndpoints;

@@ -20,8 +20,7 @@ venv/
 
 # Node/Frontend
 node_modules
-npm-debug.log
-yarn-error.log
+npm-debug.log*
 .next
 
 # IDE

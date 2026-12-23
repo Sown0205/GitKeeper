@@ -101,7 +101,7 @@ async def create_scheduled_scan(
     # Verify repository
     result = await db.execute(
         select(Repository).where(
-            Repository.id == request.repository_id,
+            Repository.id == payload.repository_id,
             Repository.user_id == current_user.id
         )
     )
@@ -111,21 +111,21 @@ async def create_scheduled_scan(
     # Check for existing schedule
     existing_result = await db.execute(
         select(ScheduledScan).where(
-            ScheduledScan.repository_id == request.repository_id,
+            ScheduledScan.repository_id == payload.repository_id,
             ScheduledScan.active == True
         )
     )
     if existing_result.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Schedule already exists for this repository")
     
-    next_run = calculate_next_run(request.schedule_type, request.schedule_hour, request.schedule_day)
+    next_run = calculate_next_run(payload.schedule_type, payload.schedule_hour, payload.schedule_day)
     
     schedule = ScheduledScan(
         user_id=current_user.id,
-        repository_id=request.repository_id,
-        schedule_type=request.schedule_type,
-        schedule_hour=request.schedule_hour,
-        schedule_day=request.schedule_day,
+        repository_id=payload.repository_id,
+        schedule_type=payload.schedule_type,
+        schedule_hour=payload.schedule_hour,
+        schedule_day=payload.schedule_day,
         active=True,
         next_run=next_run
     )

@@ -127,7 +127,7 @@ async def select_repositories(
 ):
     """Select repositories for scanning"""
     # Check tier limit
-    allowed, message = check_repo_limit(current_user, len(request.repository_ids))
+    allowed, message = check_repo_limit(current_user, len(payload.repository_ids))
     if not allowed:
         raise HTTPException(status_code=403, detail=message)
     
@@ -136,10 +136,10 @@ async def select_repositories(
         select(Repository).where(Repository.user_id == current_user.id)
     )
     for repo in result.scalars().all():
-        repo.selected = repo.id in request.repository_ids
+        repo.selected = repo.id in payload.repository_ids
     
     await db.commit()
-    return {"message": f"Updated selection for {len(request.repository_ids)} repositories"}
+    return {"message": f"Updated selection for {len(payload.repository_ids)} repositories"}
 
 @router.get("/{repository_id}")
 @limiter.limit("60/minute", key_func=user_key)

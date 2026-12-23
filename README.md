@@ -67,7 +67,7 @@ GitKeeper brings enterprise-grade secret detection to any developer, completely 
 ## Quick Start
 
 ### Prerequisites
-- **Node.js 20+** and **yarn** (or **npm**) (for frontend - recommended using Yarn for this project as it is used by us in development)
+- **Node.js 20.19+ or 22.12+** and **npm** (for frontend)
 - **Python 3.11+** and **pip** (for backend)
 - **PostgreSQL database** (or a Supabase account for free hosting)
 - **GitHub OAuth App** credentials (for GitHub authentication)
@@ -125,11 +125,11 @@ API documentation: `http://localhost:8000/docs`
 ```bash
 cd frontend
 
-# Install dependencies (we use yarn in this project, but npm will work too if you customize the package files accordingly)
-yarn install
+# Install dependencies
+npm ci
 
 # Start the development server
-yarn start
+npm start
 ```
 
 The frontend will be available at `http://localhost:3000`

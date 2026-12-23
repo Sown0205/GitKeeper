@@ -6,6 +6,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from models.database import async_session, utc_now
 from models.scheduled_scan import ScheduledScan
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -14,59 +15,54 @@ _scheduler: Optional[AsyncIOScheduler] = None
 async def _process_scheduled_scans():
     """Find scheduled scans that are due and run them."""
     logger.info("Scheduler: running scheduled scan check")
-    async with async_session() as session:
-        try:
+    try:
+        async with async_session() as session:
             result = await session.execute(
-                select(ScheduledScan).where(ScheduledScan.active == True, ScheduledScan.next_run <= utc_now())
+                select(ScheduledScan.id).where(ScheduledScan.active == True, ScheduledScan.next_run <= utc_now())
             )
-            schedules = result.scalars().all()
+            due_ids = result.scalars().all()
+    except Exception as e:
+        logger.error(f"Scheduler: check failed: {e}")
+        return
 
-            if not schedules:
-                logger.debug("Scheduler: no due scheduled scans found")
-                return
+    if not due_ids:
+        logger.debug("Scheduler: no due scheduled scans found")
+        return
 
-            # Import inside to avoid import cycles
-            from sqlalchemy import select as sa_select
-            from models.user import User
-            from models.repository import Repository
-            from routes.scans import start_scan
-            from routes.scheduled_scans import calculate_next_run
-
-            for schedule in schedules:
-                try:
-                    logger.info(f"Scheduler: triggering scheduled scan for schedule_id={schedule.id} repository_id={schedule.repository_id}")
-
-                    # Reload user
-                    res = await session.execute(sa_select(User).where(User.id == schedule.user_id))
-                    user = res.scalar_one_or_none()
-                    if not user:
-                        logger.error(f"Scheduler: user {schedule.user_id} not found for schedule {schedule.id}")
-                        continue
-
-                    # Reload repository
-                    res = await session.execute(
-                        sa_select(Repository).where(Repository.id == schedule.repository_id, Repository.user_id == user.id)
-                    )
-                    repository = res.scalar_one_or_none()
-                    if not repository:
-                        logger.error(f"Scheduler: repository {schedule.repository_id} not found for schedule {schedule.id}")
-                        continue
-
-                    # Run the scan
-                    await start_scan(schedule.repository_id, current_user=user, db=session)
-
-                    # Update schedule last_run and next_run
-                    schedule.last_run = utc_now()
-                    schedule.next_run = calculate_next_run(schedule.schedule_type, schedule.schedule_hour, schedule.schedule_day)
-                    await session.commit()
-                    logger.info(f"Scheduler: completed scheduled scan for schedule_id={schedule.id}")
-
-                except Exception as e:
-                    logger.error(f"Scheduler: failed to process schedule {schedule.id}: {e}")
-                    await session.rollback()
-
+    # Each schedule gets its own session, so one failure can't affect the rest
+    for schedule_id in due_ids:
+        try:
+            async with async_session() as session:
+                await _run_schedule(schedule_id, session)
         except Exception as e:
-            logger.error(f"Scheduler: check failed: {e}")
+            logger.error(f"Scheduler: failed to process schedule {schedule_id}: {e}")
+
+
+async def _run_schedule(schedule_id: str, session: AsyncSession):
+    """Run one due schedule and set its next run time."""
+    # Import inside to avoid import cycles
+    from models.user import User
+    from routes.scans import run_scan
+    from routes.scheduled_scans import calculate_next_run
+
+    schedule = await session.get(ScheduledScan, schedule_id)
+    if not schedule:
+        return  # deleted since the check started
+
+    # Move on to the next run before scanning. Otherwise a scan that fails
+    # stays due and is tried again on every check.
+    schedule.last_run = utc_now()
+    schedule.next_run = calculate_next_run(schedule.schedule_type, schedule.schedule_hour, schedule.schedule_day)
+    await session.commit()
+
+    user = await session.get(User, schedule.user_id)
+    if not user:
+        logger.error(f"Scheduler: user {schedule.user_id} not found for schedule {schedule_id}")
+        return
+
+    logger.info(f"Scheduler: triggering scheduled scan for schedule_id={schedule_id} repository_id={schedule.repository_id}")
+    await run_scan(schedule.repository_id, user, session)
+    logger.info(f"Scheduler: completed scheduled scan for schedule_id={schedule_id}")
 
 
 def start_scheduler(interval_minutes: int = 1):

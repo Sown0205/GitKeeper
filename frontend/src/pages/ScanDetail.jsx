@@ -1,93 +1,161 @@
-import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
-import { ArrowLeft, CheckCircle, Terminal, Bug, FileCode } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ExternalLink } from "lucide-react";
 import api from "@/lib/api";
-import Header from "@/components/layout/Header";
-import { SeverityBadge, getSecretTypeLabel } from "@/components/common/SeverityBadge";
+import AppPage, { LoadError, Loading } from "@/components/layout/AppPage";
+import { SEVERITIES, SeverityBadge, getSecretTypeLabel } from "@/components/common/SeverityBadge";
+import { formatDate, formatDuration, plural } from "@/lib/scans";
+
+const GROUPINGS = [
+  { id: "severity", label: "By severity", key: (f) => f.severity },
+  { id: "file", label: "By file", key: (f) => f.file_path },
+  { id: "type", label: "By kind", key: (f) => f.secret_type },
+];
+
+const encodePath = (path) => path.split("/").map(encodeURIComponent).join("/");
+const githubLine = (repository, finding) =>
+  `https://github.com/${repository.full_name}/blob/${encodePath(repository.default_branch)}/${encodePath(finding.file_path)}#L${finding.line_number}`;
+
+const titleFor = (scan, count) => {
+  if (scan.status === "failed") return "This scan failed";
+  if (scan.status !== "completed") return "This scan is still running";
+  return count === 0 ? "No secrets found" : `${plural(count, "secret")} found`;
+};
+
+const Finding = ({ finding, repository, grouping }) => (
+  <li className="grid gap-x-8 gap-y-1.5 border-t border-gk-line py-4 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] md:items-center">
+    <div className="min-w-0">
+      <p className="gk-code break-words text-[0.9375rem] text-gk-fog">
+        {grouping === "file" ? `Line ${finding.line_number}` : <>{finding.file_path}<span className="text-cyan-400">:{finding.line_number}</span></>}
+      </p>
+      <p className="gk-code truncate text-sm text-gk-haze">{finding.masked_secret}</p>
+    </div>
+    <div className="flex flex-wrap gap-x-4 text-[0.9375rem]">
+      {grouping !== "type" && <span>{getSecretTypeLabel(finding.secret_type)}</span>}
+      {grouping !== "severity" && <SeverityBadge severity={finding.severity} />}
+    </div>
+    <a
+      href={githubLine(repository, finding)}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Open ${finding.file_path} line ${finding.line_number} on GitHub`}
+      className="gk-link inline-flex items-center gap-1.5 justify-self-start py-1.5 text-[0.9375rem]"
+    >
+      Open line <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+    </a>
+  </li>
+);
 
 const ScanDetail = ({ user, onLogout }) => {
   const { scanId } = useParams();
-  const navigate = useNavigate();
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('severity');
+  const [failed, setFailed] = useState(false);
+  const [grouping, setGrouping] = useState("severity");
 
-  useEffect(() => {
-    api.get(`/scans/${scanId}/details`)
-      .then(r => setData(r.data))
-      .catch(() => { toast.error('Failed'); navigate('/dashboard'); })
-      .finally(() => setLoading(false));
-  }, [scanId, navigate]);
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      const response = await api.get(`/scans/${scanId}/details`);
+      setData(response.data);
+    } catch {
+      setFailed(true);
+    }
+  }, [scanId]);
 
-  if (loading) return (
-    <div className="min-h-screen bg-black flex items-center justify-center flex-col gap-5">
-      <Terminal className="h-12 w-12 animate-pulse text-cyan-400" />
-      <p className="text-cyan-400 animate-pulse">Gathering scan results...</p>
-    </div>
-  );
+  useEffect(() => { setData(null); load(); }, [load]);
 
-  const { scan, repository, summary, findings_by_severity, findings_by_type } = data;
+  const groups = useMemo(() => {
+    if (!data) return [];
+    // Most severe first, then by place, so every grouping leads with what matters.
+    const findings = SEVERITIES.flatMap((severity) =>
+      [...(data.findings_by_severity[severity] ?? [])]
+        .map((f) => ({ ...f, severity }))
+        .sort((a, b) => a.file_path.localeCompare(b.file_path) || a.line_number - b.line_number));
+    const { key } = GROUPINGS.find((g) => g.id === grouping);
+    const byKey = new Map();
+    findings.forEach((f) => byKey.set(key(f), [...(byKey.get(key(f)) ?? []), f]));
+    return [...byKey];
+  }, [data, grouping]);
+
+  if (!data) {
+    return (
+      <AppPage user={user} onLogout={onLogout}>
+        {failed
+          ? <LoadError onRetry={load}>Couldn't load this scan.</LoadError>
+          : <Loading>Loading scan results</Loading>}
+      </AppPage>
+    );
+  }
+
+  const { scan, repository, summary } = data;
+  const duration = formatDuration(scan.duration_seconds);
+  const finished = scan.status === "completed";
 
   return (
-    <div className="min-h-screen bg-black">
-      <div className="scanlines pointer-events-none" />
-      <Header user={user} onLogout={onLogout} />
-      <div className="container mx-auto px-20 py-8">
-        <div className="flex items-center gap-4 mb-8">
-          <Button variant="ghost" onClick={() => navigate(-1)} className="text-gray-500 hover:text-cyan-400"><ArrowLeft className="h-5 w-5" /></Button>
-          <div><h1 className="text-2xl font-bold text-white">Scan Results</h1><p className="text-gray-500">{repository.full_name} • {new Date(scan.started_at).toLocaleString()}</p></div>
-        </div>
-        <div className="grid md:grid-cols-5 gap-4 mb-8">
-          <Card className="bg-black border border-gray-800"><CardContent className="py-4 text-center"><div className="text-gray-500 text-sm">Files</div><div className="text-2xl font-bold text-cyan-400">{scan.files_scanned}</div></CardContent></Card>
-          <Card className="bg-black border border-red-500/30"><CardContent className="py-4 text-center"><div className="text-gray-500 text-sm">Critical</div><div className="text-2xl font-bold text-red-400">{summary.critical_count}</div></CardContent></Card>
-          <Card className="bg-black border border-orange-500/30"><CardContent className="py-4 text-center"><div className="text-gray-500 text-sm">High</div><div className="text-2xl font-bold text-orange-400">{summary.high_count}</div></CardContent></Card>
-          <Card className="bg-black border border-yellow-500/30"><CardContent className="py-4 text-center"><div className="text-gray-500 text-sm">Medium</div><div className="text-2xl font-bold text-yellow-400">{summary.medium_count}</div></CardContent></Card>
-          <Card className="bg-black border border-blue-500/30"><CardContent className="py-4 text-center"><div className="text-gray-500 text-sm">Low</div><div className="text-2xl font-bold text-blue-400">{summary.low_count}</div></CardContent></Card>
-        </div>
+    <AppPage user={user} onLogout={onLogout}>
+      <Link to={`/repository/${repository.id}`} className="gk-link break-words text-[0.9375rem]">{repository.full_name}</Link>
+      <h1 className="gk-title mt-4">{titleFor(scan, summary.total_findings)}</h1>
+      <p className="mt-3 text-gk-haze">
+        {formatDate(scan.started_at)}
+        {finished && `. ${plural(scan.files_scanned, "file")} checked${duration ? ` in ${duration}` : ""}.`}
+      </p>
 
-        {summary.total_findings === 0 ? (
-          <Card className="bg-black border border-green-500/30"><CardContent className="py-12 text-center"><CheckCircle className="h-16 w-16 text-green-400 mx-auto mb-4" /><h3 className="text-2xl font-bold text-green-400">All Clear!</h3></CardContent></Card>
-        ) : (
-          <>
-            <div className="flex gap-2 mb-6">
-              <Button variant="ghost" onClick={() => setActiveTab('severity')} className={activeTab === 'severity' ? 'bg-cyan-400/20 text-cyan-400 border border-cyan-400/50' : 'text-gray-500'}>By Severity</Button>
-              <Button variant="ghost" onClick={() => setActiveTab('type')} className={activeTab === 'type' ? 'bg-cyan-400/20 text-cyan-400 border border-cyan-400/50' : 'text-gray-500'}>By Type</Button>
-            </div>
-            {activeTab === 'severity' && ['critical', 'high', 'medium', 'low'].map(sev => findings_by_severity[sev]?.length > 0 && (
-              <Card key={sev} className="bg-black border border-gray-800 mb-4">
-                <CardHeader><CardTitle className="flex items-center gap-2"><SeverityBadge severity={sev} /><span className="text-white capitalize">{sev} ({findings_by_severity[sev].length})</span></CardTitle></CardHeader>
-                <CardContent>
-                  {findings_by_severity[sev].map((f) => (
-                    <div key={f.id} className="p-4 bg-gray-900/50 rounded border border-gray-800 mb-5">
-                      <div className="flex items-center gap-2 mb-2"><Bug className="h-4 w-4 text-cyan-400" /><span className="text-white">{getSecretTypeLabel(f.secret_type)}</span></div>
-                      <p className="text-gray-500 text-sm mb-2"><FileCode className="h-4 w-4 inline mr-1" />{f.file_path}:{f.line_number}</p>
-                      <code className="block bg-black p-3 rounded text-red-400 text-sm font-mono">{f.masked_secret}</code>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
+      {scan.status === "failed" && (
+        <div className="mt-8 max-w-2xl">
+          <p>{scan.error_message || "GitKeeper didn't record a reason."}</p>
+          <p className="mt-2 text-gk-haze">A failed scan doesn't mean the repository is clean. Run it again from the repository page.</p>
+          <Link to={`/repository/${repository.id}`} className="gk-button gk-button-primary gk-button-small mt-6">Go to repository</Link>
+        </div>
+      )}
+
+      {!finished && scan.status !== "failed" && (
+        <button type="button" onClick={load} className="gk-button gk-button-quiet gk-button-small mt-8">Check again</button>
+      )}
+
+      {finished && summary.total_findings === 0 && (
+        <p className="mt-8 max-w-2xl text-gk-haze">
+          Nothing on <code>{repository.default_branch}</code> matched. This covers the current files only, not older commits.
+        </p>
+      )}
+
+      {summary.total_findings > 0 && (
+        <>
+          <dl className="mt-9 grid grid-cols-2 gap-x-8 gap-y-5 border-y border-gk-line py-5 sm:grid-cols-4">
+            {SEVERITIES.map((severity) => {
+              const count = summary[`${severity}_count`];
+              return (
+                <div key={severity} data-severity={count > 0 ? severity : undefined} className="flex flex-col-reverse">
+                  <dt className="text-sm capitalize text-gk-haze">{severity}</dt>
+                  <dd className="font-display text-3xl font-extrabold tabular-nums" style={{ color: count > 0 ? "var(--severity)" : "#6f8a92" }}>{count}</dd>
+                </div>
+              );
+            })}
+          </dl>
+
+          <p className="mt-8 max-w-2xl">
+            Revoke and replace each key at its provider first, then take it out of the code. Deleting the line alone leaves it in the git history.
+          </p>
+
+          <div className="gk-tabs -ml-1 mt-10" role="group" aria-label="Group findings">
+            {GROUPINGS.map(({ id, label }) => (
+              <button key={id} type="button" aria-pressed={grouping === id} onClick={() => setGrouping(id)} className="gk-tab">{label}</button>
             ))}
-            {activeTab === 'type' && Object.entries(findings_by_type).map(([type, findings]) => (
-              <Card key={type} className="bg-black border border-gray-800 mb-4">
-                <CardHeader><CardTitle className="flex justify-between"><span className="text-white">{getSecretTypeLabel(type)}</span><Badge className="bg-cyan-400/20 text-cyan-400">{findings.length}</Badge></CardTitle></CardHeader>
-                <CardContent>
-                  {findings.map((f) => (
-                    <div key={f.id} className="p-4 bg-gray-900/50 rounded border border-gray-800 mb-5">
-                      <div className="flex justify-between mb-2"><p className="text-gray-400 text-sm"><FileCode className="h-4 w-4 inline mr-1" />{f.file_path}:{f.line_number}</p><SeverityBadge severity={f.severity} /></div>
-                      <code className="block bg-black p-3 rounded text-red-400 text-sm font-mono">{f.masked_secret}</code>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            ))}
-          </>
-        )}
-      </div>
-    </div>
+          </div>
+
+          {groups.map(([key, findings]) => (
+            <section key={key} className="mt-8">
+              <h2 className="gk-subtitle mb-3 flex items-baseline gap-3 break-words">
+                {grouping === "severity" && <SeverityBadge severity={key} />}
+                {grouping === "file" && <span className="gk-code min-w-0 break-words text-base font-medium">{key}</span>}
+                {grouping === "type" && getSecretTypeLabel(key)}
+                <span className="text-base font-normal tabular-nums text-gk-haze">{findings.length}</span>
+              </h2>
+              <ul>{findings.map((f) => <Finding key={f.id} finding={f} repository={repository} grouping={grouping} />)}</ul>
+            </section>
+          ))}
+        </>
+      )}
+    </AppPage>
   );
 };
 

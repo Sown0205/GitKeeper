@@ -2,7 +2,7 @@
 # Multi-stage build: Build stage using Node, serve using lightweight nginx
 
 # Stage 1: Build stage
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app/frontend
 
@@ -10,16 +10,16 @@ WORKDIR /app/frontend
 ARG REACT_APP_BACKEND_URL=
 
 # Copy package files
-COPY package.json yarn.lock ./
+COPY package.json package-lock.json ./
 
 # Install dependencies
-RUN yarn install --frozen-lockfile
+RUN npm ci
 
 # Copy source code
 COPY . .
 
 # Build the application with environment variables
-RUN REACT_APP_BACKEND_URL=${REACT_APP_BACKEND_URL} yarn build
+RUN REACT_APP_BACKEND_URL=${REACT_APP_BACKEND_URL} npm run build
 
 # Stage 2: Production stage
 FROM nginx:alpine

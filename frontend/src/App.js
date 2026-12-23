@@ -1,4 +1,3 @@
-import "@/App.css";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "sonner";
 
@@ -18,30 +17,38 @@ import PricingPage from "@/pages/PricingPage";
 import PaymentSuccess from "@/pages/PaymentSuccess";
 
 // Components
+import FullPageStatus from "@/components/common/FullPageStatus";
 import ProtectedRoute from "@/components/common/ProtectedRoute";
 
 function App() {
   const { user, loading, login, logout, checkAuth, refreshUser } = useAuth();
 
   return (
-    <div className="App">
+    <div>
       <Toaster
-        position="top-right"
-        richColors
+        position="bottom-center"
+        theme="dark"
         toastOptions={{
           style: {
-            background: '#000',
-            border: '1px solid rgba(34, 211, 238, 0.3)',
-            color: '#22d3ee'
+            background: 'var(--panel)',
+            border: '1px solid #35535c',
+            color: 'var(--fog)',
+            fontFamily: '"Archivo Variable", sans-serif',
+            fontSize: '0.9375rem'
           }
         }}
       />
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <LandingPage onLogin={login} />} />
+          <Route path="/" element={
+            user ? <Navigate to="/dashboard" replace />
+              // Someone returning with a session shouldn't see the landing page flash by.
+              : loading && localStorage.getItem('gitkeeper_token') ? <FullPageStatus title="Loading GitKeeper" />
+              : <LandingPage onLogin={login} />
+          } />
           <Route path="/about-public" element={<PublicAboutPage />} />
           <Route path="/auth/callback" element={<AuthCallback onAuthSuccess={checkAuth} />} />
-          <Route path="/dashboard" element={
+          <Route path="/dashboard/:view?" element={
             <ProtectedRoute user={user} loading={loading}>
               <Dashboard user={user} onLogout={logout} />
             </ProtectedRoute>
@@ -68,7 +75,7 @@ function App() {
           } />
           <Route path="/pricing" element={
             <ProtectedRoute user={user} loading={loading}>
-              <PricingPage user={user} onLogout={logout} refreshUser={refreshUser} />
+              <PricingPage user={user} onLogout={logout} />
             </ProtectedRoute>
           } />
           <Route path="/payment/success" element={

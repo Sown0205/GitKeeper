@@ -258,7 +258,7 @@ docker compose up
 
 The setup uses volume mounts:
 - Backend changes are reflected immediately
-- Frontend requires rebuild for some changes (handled by craco during development)
+- Frontend uses Vite for development and production builds.
 
 
 ## Accessing the Application
