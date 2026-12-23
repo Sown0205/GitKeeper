@@ -1,0 +1,3 @@
+# The image installs its own packages and makes its own build
+node_modules/
+build/

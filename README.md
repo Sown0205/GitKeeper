@@ -30,7 +30,7 @@ GitKeeper brings enterprise-grade secret detection to any developer, completely 
 ## Tech Stack
 
 ### Frontend
-- **Yarn** - Package manager
+- **npm** - Package manager
 - **React 19** - Modern UI library
 - **Tailwind CSS** - Utility-first CSS framework
 - **Radix UI** - Unstyled, accessible components
