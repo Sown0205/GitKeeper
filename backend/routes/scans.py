@@ -3,6 +3,7 @@ import logging
 import base64
 from typing import List, Optional
 from pathlib import Path
+from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from rate_limiter import limiter, user_key
@@ -249,6 +250,47 @@ async def start_scan(
     return await run_scan(repository_id, current_user, db)
 
 
+class RequestLimitReached(Exception):
+    """GitHub won't answer more requests for this token for now"""
+
+
+async def fetch_file(client: httpx.AsyncClient, repo_full_name: str, sha: str, headers: dict) -> Optional[str]:
+    """
+    Read one file from GitHub, or return None if it can't be read.
+    Uses the blob API because the contents API returns files over 1 MB empty.
+    """
+    for _ in range(2):  # one retry, for brief network or GitHub errors
+        try:
+            response = await client.get(f"https://api.github.com/repos/{repo_full_name}/git/blobs/{sha}", headers=headers)
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("encoding") == "base64":
+                    return base64.b64decode(data["content"]).decode("utf-8", errors="ignore")
+                return data["content"]
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            logger.warning(f"Could not read a file from {repo_full_name}: {e!r}")
+            continue
+
+        limited = response.headers.get("x-ratelimit-remaining") == "0" or "retry-after" in response.headers
+        if response.status_code == 429 or (response.status_code == 403 and limited):
+            raise RequestLimitReached()
+    return None
+
+
+def describe_gaps(files_scanned: int, files_total: int, limit_reached: bool, list_cut_short: bool) -> Optional[str]:
+    """Say what a scan couldn't check, or return None if it checked everything"""
+    if files_scanned == files_total and not list_cut_short:
+        return None
+    message = f"Checked {files_scanned:,} of {files_total:,} files."
+    if limit_reached:
+        message += " GitHub's request limit was reached. Try again in an hour."
+    elif files_scanned < files_total:
+        message += " GitHub didn't return the rest."
+    if list_cut_short:
+        message += " The repository is too large for GitHub to list every file, so others were missed."
+    return message
+
+
 async def run_scan(repository_id: str, current_user: User, db: AsyncSession) -> dict:
     """Scan a repository. Also called by push webhooks and the scheduler, which have no HTTP request to rate limit."""
     # Get repository
@@ -305,51 +347,38 @@ async def run_scan(repository_id: str, current_user: User, db: AsyncSession) -> 
         files_scanned = 0
         secrets_found = 0
         
+        limit_reached = False
+        headers = {
+            "Authorization": f"Bearer {current_user.github_token}",
+            "Accept": "application/vnd.github+json"
+        }
+        
         async with httpx.AsyncClient() as client:
             # Get repo tree
             tree_response = await client.get(
-                f"https://api.github.com/repos/{repository.full_name}/git/trees/{repository.default_branch}?recursive=1",
-                headers={
-                    "Authorization": f"Bearer {current_user.github_token}",
-                    "Accept": "application/vnd.github+json"
-                }
+                f"https://api.github.com/repos/{repository.full_name}/git/trees/{quote(repository.default_branch)}?recursive=1",
+                headers=headers
             )
             
             if tree_response.status_code != 200:
                 raise Exception(f"Failed to get repo tree: {tree_response.status_code}")
             
             tree_data = tree_response.json()
+            files = [
+                item for item in tree_data.get("tree", [])
+                if item["type"] == "blob" and not SecretScanner.should_skip_file(item["path"], item.get("size", 0))
+            ]
             
-            for item in tree_data.get("tree", []):
-                if item["type"] != "blob":
-                    continue
-                
+            for item in files:
                 file_path = item["path"]
                 
-                # Skip check
-                if SecretScanner.should_skip_file(file_path, item.get("size", 0)):
-                    continue
-                
-                # Fetch file content
-                content_response = await client.get(
-                    f"https://api.github.com/repos/{repository.full_name}/contents/{file_path}",
-                    headers={
-                        "Authorization": f"Bearer {current_user.github_token}",
-                        "Accept": "application/vnd.github+json"
-                    }
-                )
-                
-                if content_response.status_code != 200:
-                    continue
-                
-                content_data = content_response.json()
-                
                 try:
-                    if content_data.get("encoding") == "base64":
-                        content = base64.b64decode(content_data["content"]).decode("utf-8", errors="ignore")
-                    else:
-                        content = content_data.get("content", "")
-                except:
+                    content = await fetch_file(client, repository.full_name, item["sha"], headers)
+                except RequestLimitReached:
+                    limit_reached = True
+                    break
+                
+                if content is None:
                     continue
                 
                 files_scanned += 1
@@ -368,8 +397,10 @@ async def run_scan(repository_id: str, current_user: User, db: AsyncSession) -> 
                     db.add(finding)
                     secrets_found += 1
         
-        # Update scan
-        scan.status = "completed"
+        # Update scan. Anything left unread means a clean result can't be trusted.
+        gaps = describe_gaps(files_scanned, len(files), limit_reached, bool(tree_data.get("truncated")))
+        scan.status = "incomplete" if gaps else "completed"
+        scan.error_message = gaps
         scan.files_scanned = files_scanned
         scan.secrets_found = secrets_found
         scan.completed_at = utc_now()
@@ -395,9 +426,10 @@ async def run_scan(repository_id: str, current_user: User, db: AsyncSession) -> 
         
         return {
             "scan_id": scan.id,
-            "status": "completed",
+            "status": scan.status,
             "files_scanned": files_scanned,
-            "secrets_found": secrets_found
+            "secrets_found": secrets_found,
+            "message": gaps
         }
         
     except Exception as e:

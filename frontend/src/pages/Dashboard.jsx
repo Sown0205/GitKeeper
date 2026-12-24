@@ -6,7 +6,7 @@ import AppPage, { LoadError, Loading } from "@/components/layout/AppPage";
 import Overview from "@/components/dashboard/Overview";
 import Repositories from "@/components/dashboard/Repositories";
 import Scans from "@/components/dashboard/Scans";
-import { plural } from "@/lib/scans";
+import { describeResult, plural } from "@/lib/scans";
 
 const VIEWS = { overview: Overview, repositories: Repositories, scans: Scans };
 
@@ -54,7 +54,8 @@ const Dashboard = ({ user, onLogout }) => {
     try {
       ({ data: result } = await api.post(`/scan/${repoId}`));
       const name = data.repositories.find((r) => r.id === repoId).name;
-      toast.success(`${name}: ${result.secrets_found === 0 ? "no secrets found" : `${plural(result.secrets_found, "secret")} found`}`, {
+      const notify = result.status === "incomplete" ? toast.warning : toast.success;
+      notify(`${name}: ${describeResult(result)}`, {
         action: { label: "View", onClick: () => navigate(`/scan/${result.scan_id}`) },
       });
     } catch (e) {

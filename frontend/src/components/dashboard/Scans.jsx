@@ -4,7 +4,7 @@ import ScanList from "@/components/scans/ScanList";
 const FILTERS = [
   { id: "all", label: "All", test: () => true, empty: "No scans yet. Start one from Repositories." },
   { id: "secrets", label: "With secrets", test: (s) => s.secrets_found > 0, empty: "No scan has found a secret." },
-  { id: "failed", label: "Failed", test: (s) => s.status === "failed", empty: "No scan has failed." },
+  { id: "failed", label: "Failed or incomplete", test: (s) => s.status === "failed" || s.status === "incomplete", empty: "Every scan finished and checked all its files." },
 ];
 
 const Scans = ({ scans }) => {

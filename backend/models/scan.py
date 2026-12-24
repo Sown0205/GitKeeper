@@ -12,7 +12,7 @@ class Scan(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey('users.id'), index=True)
     repository_id: Mapped[str] = mapped_column(String(36), ForeignKey('repositories.id'), index=True)
-    status: Mapped[str] = mapped_column(String(50), default='pending')  # pending, scanning, completed, failed
+    status: Mapped[str] = mapped_column(String(50), default='pending')  # pending, scanning, completed, incomplete, failed
     files_scanned: Mapped[int] = mapped_column(Integer, default=0)
     secrets_found: Mapped[int] = mapped_column(Integer, default=0)
     started_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

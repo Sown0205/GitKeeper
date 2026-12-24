@@ -6,11 +6,15 @@ import api from "@/lib/api";
 import AppPage, { LoadError, Loading } from "@/components/layout/AppPage";
 import ScanButton from "@/components/scans/ScanButton";
 import ScanList from "@/components/scans/ScanList";
-import { formatAgo, plural, withChanges } from "@/lib/scans";
+import { describeResult, formatAgo, isFinished, plural, withChanges } from "@/lib/scans";
 
 const headline = (scans) => {
-  const latest = scans.find((s) => s.status === "completed");
+  const latest = scans.find(isFinished);
   if (!latest) return "No finished scans yet";
+  if (latest.status === "incomplete") {
+    const found = latest.secrets_found === 0 ? "" : `${plural(latest.secrets_found, "secret")} so far. `;
+    return `${found}The latest scan didn't check every file, ${formatAgo(latest.started_at)}`;
+  }
   const result = latest.secrets_found === 0 ? "No secrets" : plural(latest.secrets_found, "secret");
   return `${result} in the latest scan, ${formatAgo(latest.started_at)}`;
 };
@@ -37,7 +41,9 @@ const RepositoryDetail = ({ user, onLogout }) => {
     setScanning(true);
     try {
       const { data: result } = await api.post(`/scan/${repoId}`);
-      toast.success(result.secrets_found === 0 ? "No secrets found" : `${plural(result.secrets_found, "secret")} found`);
+      const text = describeResult(result);
+      const notify = result.status === "incomplete" ? toast.warning : toast.success;
+      notify(text[0].toUpperCase() + text.slice(1));
     } catch (e) {
       toast.error(e.response?.data?.detail || "The scan didn't finish. Try again.");
     }

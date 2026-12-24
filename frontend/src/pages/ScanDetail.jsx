@@ -4,7 +4,7 @@ import { ExternalLink } from "lucide-react";
 import api from "@/lib/api";
 import AppPage, { LoadError, Loading } from "@/components/layout/AppPage";
 import { SEVERITIES, SeverityBadge, getSecretTypeLabel } from "@/components/common/SeverityBadge";
-import { formatDate, formatDuration, plural } from "@/lib/scans";
+import { formatDate, formatDuration, isFinished, plural } from "@/lib/scans";
 
 const GROUPINGS = [
   { id: "severity", label: "By severity", key: (f) => f.severity },
@@ -18,6 +18,7 @@ const githubLine = (repository, finding) =>
 
 const titleFor = (scan, count) => {
   if (scan.status === "failed") return "This scan failed";
+  if (scan.status === "incomplete") return count === 0 ? "Not fully checked" : `${plural(count, "secret")} found so far`;
   if (scan.status !== "completed") return "This scan is still running";
   return count === 0 ? "No secrets found" : `${plural(count, "secret")} found`;
 };
@@ -89,7 +90,7 @@ const ScanDetail = ({ user, onLogout }) => {
 
   const { scan, repository, summary } = data;
   const duration = formatDuration(scan.duration_seconds);
-  const finished = scan.status === "completed";
+  const finished = isFinished(scan);
 
   return (
     <AppPage user={user} onLogout={onLogout}>
@@ -108,11 +109,23 @@ const ScanDetail = ({ user, onLogout }) => {
         </div>
       )}
 
+      {scan.status === "incomplete" && (
+        <div className="mt-8 max-w-2xl" data-testid="scan-incomplete">
+          <p>{scan.error_message}</p>
+          <p className="mt-2 text-gk-haze">
+            {summary.total_findings === 0
+              ? "Nothing matched in the files that were checked, but the others could still hold secrets."
+              : "The files that weren't checked could hold more secrets."}
+          </p>
+          <Link to={`/repository/${repository.id}`} className="gk-button gk-button-quiet gk-button-small mt-6">Go to repository</Link>
+        </div>
+      )}
+
       {!finished && scan.status !== "failed" && (
         <button type="button" onClick={load} className="gk-button gk-button-quiet gk-button-small mt-8">Check again</button>
       )}
 
-      {finished && summary.total_findings === 0 && (
+      {scan.status === "completed" && summary.total_findings === 0 && (
         <p className="mt-8 max-w-2xl text-gk-haze">
           Nothing on <code>{repository.default_branch}</code> matched. This covers the current files only, not older commits.
         </p>

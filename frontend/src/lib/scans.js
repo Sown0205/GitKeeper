@@ -35,12 +35,29 @@ export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n =
 
 const newestFirst = (a, b) => parseTime(b.started_at) - parseTime(a.started_at);
 
-/** Latest scan of any status, and latest completed scan, for each repository. */
+/** An incomplete scan ended without reading every file, so finding nothing doesn't mean the repository is clean. */
+export const isFinished = (scan) => scan.status === "completed" || scan.status === "incomplete";
+
+/** One line for the message shown when a scan ends. */
+export const describeResult = ({ status, secrets_found: found }) => {
+  if (status === "incomplete") {
+    return found === 0 ? "not every file could be checked" : `${plural(found, "secret")} found, but not every file could be checked`;
+  }
+  return found === 0 ? "no secrets found" : `${plural(found, "secret")} found`;
+};
+
+/**
+ * For each repository, `any` is the latest scan and `result` is the one to report from: the latest
+ * completed scan, or the latest scan of all if that was incomplete and still found more.
+ */
 export const latestByRepository = (scans) => {
   const latest = {};
   [...scans].sort(newestFirst).forEach((scan) => {
-    const entry = (latest[scan.repository_id] ??= { any: scan, completed: null });
-    if (!entry.completed && scan.status === "completed") entry.completed = scan;
+    const entry = (latest[scan.repository_id] ??= { any: scan, result: null });
+    if (!entry.result && scan.status === "completed") entry.result = scan;
+  });
+  Object.values(latest).forEach((entry) => {
+    if (entry.any.status === "incomplete" && entry.any.secrets_found > (entry.result?.secrets_found ?? 0)) entry.result = entry.any;
   });
   return latest;
 };

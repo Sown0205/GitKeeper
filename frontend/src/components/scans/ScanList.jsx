@@ -1,11 +1,19 @@
 import { Link } from "react-router-dom";
 import { Check, Loader2, TriangleAlert } from "lucide-react";
-import { formatAgo, formatDate, plural } from "@/lib/scans";
+import { formatAgo, formatDate, isFinished, plural } from "@/lib/scans";
 
 export const ScanResult = ({ scan }) => {
   if (!scan) return <span className="text-gk-haze">Not scanned yet</span>;
   if (scan.status === "failed") {
     return <span className="inline-flex items-center gap-2 text-gk-fog"><TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />Scan failed</span>;
+  }
+  if (scan.status === "incomplete") {
+    return (
+      <span className="inline-flex items-center gap-2 text-gk-fog">
+        <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {scan.secrets_found === 0 ? "Not fully checked" : <span><span className="font-semibold">{plural(scan.secrets_found, "secret")}</span> so far</span>}
+      </span>
+    );
   }
   if (scan.status !== "completed") {
     return <span className="inline-flex items-center gap-2 text-gk-haze"><Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />Scanning</span>;
@@ -38,13 +46,13 @@ const ScanList = ({ scans, showRepository = true }) => (
           <span className="text-right md:text-left"><ScanResult scan={scan} /></span>
           <span className="text-sm text-gk-haze">
             {showRepository
-              ? (scan.status === "completed" ? `${plural(scan.files_scanned, "file")} checked` : "")
+              ? (isFinished(scan) ? `${plural(scan.files_scanned, "file")} checked` : "")
               : describeChange(scan.change)}
           </span>
           <span className="text-right text-sm text-gk-haze" title={formatDate(scan.started_at)}>
             {showRepository
               ? formatAgo(scan.started_at)
-              : (scan.status === "completed" ? plural(scan.files_scanned, "file") : "")}
+              : (isFinished(scan) ? plural(scan.files_scanned, "file") : "")}
           </span>
         </Link>
       </li>

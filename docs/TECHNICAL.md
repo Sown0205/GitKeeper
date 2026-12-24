@@ -618,7 +618,7 @@ CREATE TABLE scans (
     critical_count INTEGER DEFAULT 0,
     high_count INTEGER DEFAULT 0,
     medium_count INTEGER DEFAULT 0,
-    scan_status VARCHAR(20),  -- running, completed, failed
+    scan_status VARCHAR(20),  -- scanning, completed, incomplete, failed
     scan_duration_seconds INTEGER,
     started_at TIMESTAMP DEFAULT NOW(),
     completed_at TIMESTAMP,

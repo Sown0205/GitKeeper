@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAgo, formatDuration, latestByRepository, parseTime, withChanges } from "./scans";
+import { describeResult, formatAgo, formatDuration, latestByRepository, parseTime, withChanges } from "./scans";
 
 const scan = (id, repo, started, status, found) =>
   ({ id, repository_id: repo, started_at: started, status, secrets_found: found });
@@ -29,7 +29,17 @@ describe("scan helpers", () => {
       scan("new", "r1", "2026-01-02T00:00:00", "failed", 0),
     ]);
     expect(latest.r1.any.id).toBe("new");
-    expect(latest.r1.completed.id).toBe("old");
+    expect(latest.r1.result.id).toBe("old");
+  });
+
+  it("never treats an incomplete scan as clean", () => {
+    const pick = (...scans) => latestByRepository(scans).r1.result?.id;
+    const full = scan("full", "r1", "2026-01-01T00:00:00", "completed", 4);
+    expect(pick(scan("part", "r1", "2026-01-02T00:00:00", "incomplete", 0))).toBeUndefined();
+    expect(pick(full, scan("part", "r1", "2026-01-02T00:00:00", "incomplete", 0))).toBe("full");
+    expect(pick(full, scan("part", "r1", "2026-01-02T00:00:00", "incomplete", 6))).toBe("part");
+    expect(describeResult({ status: "incomplete", secrets_found: 0 })).toBe("not every file could be checked");
+    expect(describeResult({ status: "completed", secrets_found: 0 })).toBe("no secrets found");
   });
 
   it("compares each scan with the completed one before it", () => {

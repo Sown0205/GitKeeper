@@ -12,22 +12,23 @@ const MAX_BREAKDOWNS = 8;
 const Overview = ({ repositories, scans, stats, scanning, onScan, onSync, syncing }) => {
   const [breakdowns, setBreakdowns] = useState({});
 
-  const { attention, leaking, total, unscanned } = useMemo(() => {
+  const { attention, leaking, total, unresolved, unscanned } = useMemo(() => {
     const latest = latestByRepository(scans);
     const rows = repositories.map((repo) => ({ repo, ...latest[repo.id] }));
     const withSecrets = rows
-      .filter((r) => r.completed?.secrets_found > 0)
-      .sort((a, b) => b.completed.secrets_found - a.completed.secrets_found);
-    const failed = rows.filter((r) => r.any?.status === "failed" && !(r.completed?.secrets_found > 0));
+      .filter((r) => r.result?.secrets_found > 0)
+      .sort((a, b) => b.result.secrets_found - a.result.secrets_found);
+    const unresolved = rows.filter((r) => ["failed", "incomplete"].includes(r.any?.status) && !(r.result?.secrets_found > 0));
     return {
-      attention: [...withSecrets, ...failed],
+      attention: [...withSecrets, ...unresolved],
+      unresolved: unresolved.length,
       leaking: withSecrets.length,
-      total: withSecrets.reduce((sum, r) => sum + r.completed.secrets_found, 0),
+      total: withSecrets.reduce((sum, r) => sum + r.result.secrets_found, 0),
       unscanned: rows.filter((r) => !r.any).length,
     };
   }, [repositories, scans]);
 
-  const wanted = attention.filter((r) => r.completed?.secrets_found > 0).slice(0, MAX_BREAKDOWNS).map((r) => r.completed.id).join();
+  const wanted = attention.filter((r) => r.result?.secrets_found > 0).slice(0, MAX_BREAKDOWNS).map((r) => r.result.id).join();
   useEffect(() => {
     let cancelled = false;
     wanted.split(",").filter(Boolean).forEach(async (id) => {
@@ -66,7 +67,9 @@ const Overview = ({ repositories, scans, stats, scanning, onScan, onSync, syncin
       <h1 className="gk-title">
         {total > 0
           ? `${plural(total, "secret")} in ${plural(leaking, "repository", "repositories")}`
-          : "No secrets in your latest scans"}
+          : unresolved > 0
+            ? `${plural(unresolved, "repository", "repositories")} couldn't be fully checked`
+            : "No secrets in your latest scans"}
       </h1>
       <p className="mt-3 max-w-2xl text-gk-haze">
         From the latest finished scan of each repository.{" "}
@@ -77,8 +80,8 @@ const Overview = ({ repositories, scans, stats, scanning, onScan, onSync, syncin
         <section className="mt-12">
           <h2 className="gk-subtitle">Needs attention</h2>
           <ul className="mt-4 border-t border-gk-line">
-            {attention.map(({ repo, any, completed }) => {
-              const shown = completed?.secrets_found > 0 ? completed : any;
+            {attention.map(({ repo, any, result }) => {
+              const shown = result?.secrets_found > 0 ? result : any;
               const summary = breakdowns[shown.id];
               return (
                 <li key={repo.id} className="grid items-center gap-x-6 gap-y-3 border-b border-gk-line py-5 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.5fr)_16rem]">
@@ -89,6 +92,7 @@ const Overview = ({ repositories, scans, stats, scanning, onScan, onSync, syncin
                     <p className="text-sm text-gk-haze">
                       Scanned {formatAgo(shown.started_at)}
                       {any.status === "failed" && shown !== any && ". A newer scan failed"}
+                      {any.status === "incomplete" && shown !== any && ". A newer scan didn't check every file"}
                     </p>
                   </div>
                   <div>
@@ -100,11 +104,11 @@ const Overview = ({ repositories, scans, stats, scanning, onScan, onSync, syncin
                         ))}
                       </p>
                     )}
-                    {shown.status === "failed" && shown.error_message && <p className="break-words text-sm text-gk-haze">{shown.error_message}</p>}
+                    {shown.status !== "completed" && shown.error_message && <p className="break-words text-sm text-gk-haze">{shown.error_message}</p>}
                   </div>
                   <div className="flex gap-2 md:justify-end">
                     {shown.status !== "failed" && (
-                      <Link to={`/scan/${shown.id}`} className="gk-button gk-button-small gk-button-primary">View findings</Link>
+                      <Link to={`/scan/${shown.id}`} className="gk-button gk-button-small gk-button-primary">{shown.secrets_found > 0 ? "View findings" : "View scan"}</Link>
                     )}
                     <ScanButton scanning={scanning.has(repo.id)} onClick={() => onScan(repo.id)}>Scan again</ScanButton>
                   </div>

@@ -101,7 +101,7 @@ class ScanTriggerTests(unittest.IsolatedAsyncioTestCase):
         if "/git/trees/" in path:
             if any(f"/{name}/" in path for name in self.broken_repos):
                 return httpx.Response(404)
-            return httpx.Response(200, json={"tree": [{"type": "blob", "path": "main.py", "size": 10}]})
+            return httpx.Response(200, json={"tree": [{"type": "blob", "path": "main.py", "size": 10, "sha": "abc"}]})
         content = base64.b64encode(b"print('hello')").decode()
         return httpx.Response(200, json={"encoding": "base64", "content": content})
 
